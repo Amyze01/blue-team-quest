@@ -1,0 +1,75 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+#
+# Blue Team Quest - Week 1 Isolated Security Lab
+# VirtualBox + Vagrant 기반 Ubuntu 24.04 공격 대상(target) & 공격자(attacker) 랩
+#
+# 실행: vagrant up
+# 재구축: vagrant destroy -f && vagrant up
+
+# lab/.env 파일에서 내부망 IP 로드 (없으면 기본값 사용)
+env_file = File.join(__dir__, ".env")
+if File.exist?(env_file)
+  File.readlines(env_file).each do |line|
+    line = line.strip
+    next if line.empty? || line.start_with?("#")
+    key, value = line.split("=", 2)
+    ENV[key.strip] = value.strip if key && value
+  end
+end
+
+TARGET_IP   = ENV["TARGET_IP"]
+ATTACKER_IP = ENV["ATTACKER_IP"]
+
+if TARGET_IP.nil? || TARGET_IP.empty? || ATTACKER_IP.nil? || ATTACKER_IP.empty?
+  abort "ERROR: lab/.env 파일에 TARGET_IP와 ATTACKER_IP를 설정해 주세요. (lab/.env.example 참고)"
+end
+
+Vagrant.configure("2") do |config|
+  # Ubuntu 24.04 LTS 공식 커뮤니티 박스 (VirtualBox 지원)
+  config.vm.box = "bento/ubuntu-24.04"
+
+  # 공통 VirtualBox 리소스 설정
+  config.vm.provider "virtualbox" do |vb|
+    vb.memory = "2048"
+    vb.cpus = 2
+    vb.gui = false
+  end
+
+  # 1. 공격 대상 서버 (Target VM)
+  config.vm.define "target" do |target|
+    target.vm.hostname = "btq-target"
+    # 외부망과 분리된 Host-Only 내부 네트워크
+    target.vm.network "private_network", ip: TARGET_IP
+
+    target.vm.provision "shell", inline: <<-SHELL
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update -y
+      apt-get install -y nginx ufw
+
+      # 방화벽 설정: SSH 및 내부망 웹(80) 접근 허용
+      ufw allow OpenSSH
+      ufw allow from #{ATTACKER_IP} to any port 80 proto tcp
+      ufw --force enable
+
+      systemctl enable nginx
+      systemctl restart nginx
+      echo "[target] Ubuntu 24.04 + nginx setup complete"
+    SHELL
+  end
+
+  # 2. 공격용 환경 (Attacker VM)
+  config.vm.define "attacker" do |attacker|
+    attacker.vm.hostname = "btq-attacker"
+    # target과 동일한 Host-Only 내부 네트워크
+    attacker.vm.network "private_network", ip: ATTACKER_IP
+
+    attacker.vm.provision "shell", inline: <<-SHELL
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update -y
+      apt-get install -y nmap curl net-tools iputils-ping
+
+      echo "[attacker] Ubuntu 24.04 + security tools setup complete"
+    SHELL
+  end
+end

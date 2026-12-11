@@ -1,0 +1,20 @@
+# Vagrant & VirtualBox 임시/상태 파일
+.vagrant/
+*.box
+*.vdi
+*.vmdk
+*.ova
+
+# 민감 정보 (비밀번호, API 키, 내부 IP 설정, 원본 로그)
+.env
+*.env.local
+*.pem
+*.key
+*.log
+raw_logs/
+secrets/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
